@@ -1,6 +1,9 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# tape
+# Cesto News
+
+Cesto's fork of tape (a starting point, never merged back). Plan: `PLAN-cesto.md`.
+
 
 A mobile-first PWA for US stock news. Each card is an AI-written summary of one event affecting one stock. A Dips list shows the Solana stock tokens from xStocks and Backpack, and a detail screen shows each stock.
 
@@ -9,7 +12,7 @@ Dips  ←  Feed  →  Detail
 ```
 
 - **Feed.** Drag up or down for the next story. Swipe right for Dips and left for the stock's detail screen. The feed remembers which stories you have read.
-- **News alerts.** Tap the bell to enable alerts and choose the minimum severity. Tape sends qualifying stories as soon as they are ready.
+- **News alerts.** Tap the bell to enable alerts and choose the minimum severity. Cesto News sends qualifying stories as soon as they are ready.
 - **Dips.** One row per company, sorted by the biggest drop over 24H, 3D, 7D or 1M. Tap a row to see each token, then tap through to that company's news.
 - **Detail.** Price, a chart with ranges from 24H to All, returns, why it's moving, Yahoo key stats, the stock's Solana tokens, and a coverage list with links to the original articles and filings.
 

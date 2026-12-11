@@ -33,7 +33,7 @@ export function MenuDrawer({ onOpenCollection, alerts }: {
       </button>
       <dialog
         ref={dialog}
-        aria-label="Tape menu"
+        aria-label="Cesto News menu"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         className="fixed inset-y-0 right-auto left-[max(0px,calc((100vw_-_480px)/2))] m-0 h-dvh max-h-none w-[min(86vw,336px)] max-w-none overflow-y-auto overscroll-contain border-r bg-background p-0 text-foreground shadow-xl backdrop:bg-black/50 motion-safe:animate-in motion-safe:slide-in-from-left motion-safe:duration-200"

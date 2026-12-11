@@ -22,18 +22,14 @@ Convex agent skills for common tasks can be installed by running
 
 <!-- convex-ai-end -->
 
-## Tape releases
+## Releases (Cesto's fork)
 
-Deploy verified app changes to Tape production by default. The user has
-authorized routine releases to Convex `tape` and Vercel `tape-news`
-(`news.thefriday.xyz`). Hold the release if the user asks to wait.
-
-Convex is self-hosted on the team's experiments-server (`convex-project` there
-manages it). `npx convex dev` targets `tape-dev` through `.env.local`, which
-keeps scheduled jobs off (`TAPE_CRONS_ENABLED=false`). Release functions to
-prod with `npx convex deploy --env-file .env.convex-prod`. Both files are
-gitignored and hold admin keys; get a key on the server with
-`convex-project key tape`.
+This fork is Cesto's own copy (no upstream, never merged back). Its backend is on the team's self-hosted Convex
+(read `.claude/skills/team-convex/SKILL.md` first): `cesto-news-dev` for development (`.env.local`) and `cesto-news` for
+production (`.env.prod.local`, gitignored). Never touch Viral's `tape` / `tape-dev` projects or his Vercel `tape-news`.
+The site is Vercel project `cesto-news` (personal scope) at https://cesto-news.vercel.app; production builds run
+`npx convex deploy --cmd 'npm run build'` (see `vercel.json`). Ask the owner before every production push.
+Every credential is in `.env` (gitignored); push settings with `npx convex env set`. Plan: `PLAN-cesto.md`.
 
 In `"use node"` files, import `env` from `./lib/nodeEnv`, not
 `./_generated/server`. The self-hosted Node runtime gives each call a new

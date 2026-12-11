@@ -12,7 +12,7 @@ export async function GET(request: Request) {
       backgroundColor: "#0b0c0e", color: "#f6f4ef", borderTop: "8px solid #47be93",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
-        <span style={{ fontSize: 52, fontWeight: 700, letterSpacing: "-3px" }}>tape</span>
+        <span style={{ fontSize: 52, fontWeight: 700, letterSpacing: "-3px" }}>cesto news</span>
         {story && <span style={{ fontSize: 28, fontWeight: 700, color: "#65d3aa" }}>{story.symbol}</span>}
       </div>
       <div style={{ display: "flex", fontSize: 60, lineHeight: 1.12, fontWeight: 700, letterSpacing: "-2px" }}>

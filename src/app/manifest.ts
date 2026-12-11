@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "tape",
-    short_name: "tape",
+    name: "Cesto News",
+    short_name: "Cesto News",
     description: "Market news in one swipe.",
     start_url: "/",
     display: "standalone",

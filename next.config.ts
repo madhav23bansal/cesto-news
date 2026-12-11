@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Lets a phone on the same Wi-Fi open the dev server (npm run dev) by the Mac's local address.
+  allowedDevOrigins: ["192.168.31.200", "*.local"],
   // Some in-app link preview crawlers identify as ordinary browsers.
   htmlLimitedBots: /.*/,
   turbopack: {

@@ -74,7 +74,7 @@ export function useUrgentAlerts() {
     setMessage("");
     if (!key) return;
     if (!supported) {
-      setMessage("Open Tape from your Home Screen to enable alerts.");
+      setMessage("Open Cesto News from your Home Screen to enable alerts.");
       return;
     }
     setBusy(true);
@@ -88,7 +88,7 @@ export function useUrgentAlerts() {
         return;
       }
       if (await Notification.requestPermission() !== "granted") {
-        setMessage("Allow Tape notifications in your browser settings.");
+        setMessage("Allow Cesto News notifications in your browser settings.");
         return;
       }
       const registration = await navigator.serviceWorker.getRegistration();

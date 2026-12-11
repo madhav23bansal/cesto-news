@@ -2,7 +2,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "@convex/_generated/api";
 
 export const TAPE_ORIGIN = "https://news.thefriday.xyz";
-export const TAPE_TITLE = "Tape";
+export const TAPE_TITLE = "Cesto News";
 export const TAPE_DESCRIPTION = "Market news in one swipe.";
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 };
 
@@ -18,7 +18,7 @@ export async function getShareStory(id: string | undefined) {
     const [story] = await client.query(api.app.feed, { saved: [id] });
     return story ?? null;
   } catch (error) {
-    console.warn("Tape share preview lookup failed", error instanceof Error ? error.name : "unknown");
+    console.warn("Cesto News share preview lookup failed", error instanceof Error ? error.name : "unknown");
     return null;
   }
 }

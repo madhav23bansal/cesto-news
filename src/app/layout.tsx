@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(TAPE_ORIGIN),
   title: TAPE_TITLE,
   description: TAPE_DESCRIPTION,
-  applicationName: "tape",
-  appleWebApp: { capable: true, title: "tape", statusBarStyle: "black-translucent" },
+  applicationName: "Cesto News",
+  appleWebApp: { capable: true, title: "Cesto News", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
 
