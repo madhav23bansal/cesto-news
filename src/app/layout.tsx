@@ -34,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${inter.variable} ${interTight.variable} ${newsreader.variable} h-full antialiased`}
     >
-      <body className="h-dvh overflow-hidden">
+      <body className="overflow-hidden">
         <Providers>{children}</Providers>
       </body>
     </html>

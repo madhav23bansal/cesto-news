@@ -137,3 +137,19 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Page height. On iPhone, a home-screen app launched upright comes up shorter than the screen by the status-bar
+   height when the root is sized with 100dvh, leaving an empty band under the bottom bar. In standalone mode 100vh
+   is the full screen, so use that there. Measured fix: github.com/LivingSparks10/ios-pwa-status-bar-gap */
+html,
+body {
+  height: 100%;
+  height: 100dvh;
+  background-color: var(--background);
+}
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+}

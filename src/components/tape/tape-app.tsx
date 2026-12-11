@@ -186,7 +186,7 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
           </div>
         )}
         {tab === "baskets" && <div className="absolute inset-0 z-10 bg-background"><BasketsPane onPickSymbol={showSymbol} /></div>}
-        {tab === "calendar" && <div className="absolute inset-0 z-10 bg-background"><CalendarPane /></div>}
+        {tab === "calendar" && <div className="absolute inset-0 z-10 bg-background"><CalendarPane onOpenStory={openStory} /></div>}
         <motion.div
           className="flex h-full"
           style={{ x, width: width ? width * 3 : "300%", opacity: width ? 1 : 0, visibility: swiperShown ? "visible" : "hidden" }}
