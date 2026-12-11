@@ -9,6 +9,8 @@ import { Sparkline } from "./charts";
 import { Logo } from "./logo";
 import { Segmented } from "./period-toggle";
 import { holdingKey, useBasketHolders } from "./baskets-data";
+import { readLocal, writeLocal } from "./local-cache";
+import { useEffect } from "react";
 import { PERIODS, type DipGroup, type Period } from "./types";
 
 type Row = DipGroup & { shown: { change: number | null; price: number | null } };
@@ -26,7 +28,13 @@ function summarise(g: DipGroup, period: Period): Row["shown"] {
 }
 
 export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLink = true }: { onPick: (symbol: string) => void; onClose: () => void; menu: React.ReactNode; title?: string; showFeedLink?: boolean }) {
-  const groups = useQuery(api.app.dips, {});
+  const live = useQuery(api.app.dips, {});
+  // Show the last list this device saw at once; the live one replaces it as soon as it arrives.
+  const [cached] = useState(() => readLocal<NonNullable<typeof live>>("markets"));
+  useEffect(() => {
+    if (live) writeLocal("markets", live);
+  }, [live]);
+  const groups = live ?? cached ?? undefined;
   const [period, setPeriod] = useState<Period>("3D");
   const [scope, setScope] = useState<(typeof SCOPES)[number]>("In baskets");
   const [sort, setSort] = useState<(typeof SORTS)[number]>("Falling");

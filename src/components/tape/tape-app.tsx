@@ -6,6 +6,7 @@ import { DipsPane } from "./dips-pane";
 import { BasketsPane } from "./baskets-pane";
 import { BottomNav, type Tab } from "./bottom-nav";
 import { inSystemZone, lockAxis, turnsPage, wasMultiTouch } from "./gestures";
+import { loadBaskets, loadCalendar } from "./baskets-data";
 import { CalendarPane } from "./calendar-pane";
 import { FeedPane } from "./feed-pane";
 import { useUrgentAlerts } from "./urgent-alerts";
@@ -74,6 +75,16 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
     setTab(next);
   }, [tab]);
   const swiperShown = tab === "news" || tab === "saved";
+  // Fetch Baskets and Calendar quietly once the feed is up, so those tabs open instantly.
+  useEffect(() => {
+    const warm = () => {
+      loadBaskets().catch(() => {});
+      loadCalendar().catch(() => {});
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warm);
+    else setTimeout(warm, 1500);
+  }, []);
   // `?tab=markets` (or baskets, calendar, saved) opens that section directly.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");

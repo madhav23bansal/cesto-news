@@ -5,19 +5,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fmtPct, toneClass } from "@/lib/format";
 import { Logo } from "./logo";
 
-import { loadBaskets, type Basket } from "./baskets-data";
+import { cachedBaskets, loadBaskets, type Basket } from "./baskets-data";
 
 /** Cesto's live baskets, their 7-day return and what they hold. Tapping a stock opens its news. */
 export function BasketsPane({ onPickSymbol }: { onPickSymbol: (symbol: string) => void }) {
-  const [baskets, setBaskets] = useState<Basket[] | null>(null);
+  const sortByWeek = (list: Basket[]) => [...list].sort((a, b) => (b.return7d ?? -999) - (a.return7d ?? -999));
+  const [baskets, setBaskets] = useState<Basket[] | null>(() => {
+    const cached = cachedBaskets();
+    return cached ? sortByWeek(cached) : null;
+  });
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     loadBaskets()
-      .then((list) => alive && setBaskets([...list].sort((a, b) => (b.return7d ?? -999) - (a.return7d ?? -999))))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Could not load baskets"));
+      .then((list) => alive && setBaskets(sortByWeek(list)))
+      .catch((e: unknown) => alive && !cachedBaskets() && setError(e instanceof Error ? e.message : "Could not load baskets"));
     return () => {
       alive = false;
     };

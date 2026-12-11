@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Segmented } from "./period-toggle";
+import { cachedCalendar, loadCalendar, type CalendarEvent } from "./baskets-data";
 
-type CalendarEvent = { title: string; country: string; at: number; impact: string; forecast: string | null; previous: string | null };
 
 const WHERE = ["US", "All"] as const;
 const LEVEL = ["High", "Medium+", "All"] as const;
@@ -22,7 +22,7 @@ function until(ms: number, now: number) {
 
 /** This week's economic events from ForexFactory, in the reader's own time zone. */
 export function CalendarPane() {
-  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [events, setEvents] = useState<CalendarEvent[] | null>(cachedCalendar);
   const [error, setError] = useState<string | null>(null);
   const [where, setWhere] = useState<(typeof WHERE)[number]>("US");
   const [level, setLevel] = useState<(typeof LEVEL)[number]>("Medium+");
@@ -30,14 +30,9 @@ export function CalendarPane() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/calendar")
-      .then(async (res) => {
-        const body = (await res.json()) as { events?: CalendarEvent[]; error?: string };
-        if (!res.ok || !body.events) throw new Error(body.error ?? `HTTP ${res.status}`);
-        return body.events;
-      })
+    loadCalendar()
       .then((list) => alive && setEvents(list))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Could not load the calendar"));
+      .catch((e: unknown) => alive && !cachedCalendar() && setError(e instanceof Error ? e.message : "Could not load the calendar"));
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       alive = false;
