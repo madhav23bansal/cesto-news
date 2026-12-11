@@ -21,6 +21,8 @@ const app = defineApp({
     FINNHUB_API_KEY: v.optional(v.string()),
     MASSIVE_API_KEY: v.optional(v.string()),
     SEC_CONTACT_EMAIL: v.optional(v.string()),
+    // Cesto API for the token list (default https://api.cesto.co)
+    CESTO_API_URL: v.optional(v.string()),
     TAPE_CRONS_ENABLED: v.optional(v.string()),
     VAPID_SUBJECT: v.optional(v.string()),
     VAPID_PUBLIC_KEY: v.optional(v.string()),

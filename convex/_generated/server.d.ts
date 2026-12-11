@@ -32,6 +32,7 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly ALPACA_KEY_ID: string | undefined;
   readonly ALPACA_SECRET_KEY: string | undefined;
+  readonly CESTO_API_URL: string | undefined;
   readonly FINNHUB_API_KEY: string | undefined;
   readonly JEV_MODE: "shadow" | "active" | undefined;
   readonly JUPITER_API_KEY: string | undefined;

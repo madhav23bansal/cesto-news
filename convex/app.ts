@@ -46,6 +46,8 @@ function toStory(s: Doc<"stories">, asset: Doc<"assets"> | null) {
     sentiment: s.sentiment ?? sentimentFromBullets(s.bullets),
     priority: notificationPriority(s),
     topic: s.topic ?? "other" as const,
+    scope: s.scope ?? null,
+    category: s.category ?? null,
     unconfirmed: coverage.every((source) => source.level === "Unconfirmed"),
     ...displayedStoryMove(s, asset),
     overnightQuote: asset?.overnightQuoteStart !== undefined,
@@ -80,7 +82,7 @@ export const feed = query({
     const cards = await Promise.all(unique.map(async (story) => {
       if (!cache.has(story.symbol)) cache.set(story.symbol, assetBySymbol(ctx, story.symbol));
       const asset = (await cache.get(story.symbol)) ?? null;
-      return asset?.isEtf ? null : { ...toStory(story, asset), focused: story._id === selected?._id, savedIds: matches.get(story._id) ?? [] };
+      return asset?.isEtf && story.scope !== "macro" ? null : { ...toStory(story, asset), focused: story._id === selected?._id, savedIds: matches.get(story._id) ?? [] };
     }));
     return cards.filter((story) => story !== null);
   },

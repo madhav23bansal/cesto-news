@@ -8,8 +8,6 @@ import { action, internalAction } from "./_generated/server";
 import { env } from "./lib/nodeEnv";
 import { internal } from "./_generated/api";
 
-const MIN_LIQUIDITY_XSTOCKS = 10_000;
-const MIN_LIQUIDITY_BACKPACK = 10_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const chunk = <T,>(xs: T[], n: number): T[][] =>
@@ -64,80 +62,42 @@ async function jupGet<T>(path: string): Promise<T> {
   throw new Error(`Jupiter rate limited for ${path}`);
 }
 
-// ---------- xStocks ----------
+// Cesto's token list: every stock token Cesto can trade (Ondo, xStocks, Backpack), grouped by company.
+type CestoToken = { mint: string; symbol: string; name: string; logoUrl?: string | null; category: string; issuer: string | null; stockTicker: string | null };
+const ISSUERS: Record<string, "Ondo" | "xStocks" | "Backpack"> = { ONDO: "Ondo", XSTOCKS: "xStocks", BACKPACK: "Backpack" };
+const cestoName = (name: string) => name.replace(/\s*\((Ondo|xStocks|Backpack)[^)]*\)\s*$/i, "").replace(/\s*xStock$/i, "").replace(/\s*-\s*Backpack Securities$/i, "").trim();
 
-type XNode = {
-  symbol: string;
-  name: string;
-  underlyingSymbol?: string;
-  underlying?: { symbol?: string; currency?: string };
-  deployments?: { network: string; address: string }[];
-};
-
-async function fetchXStocks() {
-  const out: { mint: string; symbol: string; underlying: string; name: string }[] = [];
-  for (let page = 1; page <= 40; page++) {
-    const res = await fetch(`https://api.xstocks.fi/api/v2/public/assets?page=${page}&limit=100`);
-    if (!res.ok) throw new Error(`xStocks ${res.status}`);
-    const body = (await res.json()) as { nodes: XNode[]; page?: { hasNextPage?: boolean } };
-    for (const n of body.nodes) {
-      const sol = n.deployments?.find((d) => d.network.toLowerCase() === "solana");
-      const under = n.underlying?.symbol ?? n.underlyingSymbol;
-      if (!sol || !under || n.underlying?.currency !== "USD") continue;
-      out.push({
-        mint: sol.address,
-        symbol: n.symbol,
-        underlying: yahooSymbol(under),
-        name: n.name.replace(/\s*xStock$/i, ""),
-      });
-    }
-    if (!body.page?.hasNextPage) break;
-  }
-  return out;
+async function fetchCestoStocks() {
+  const base = (env.CESTO_API_URL ?? "https://api.cesto.co").replace(/\/$/, "");
+  const res = await fetch(`${base}/v1/tokens`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Cesto tokens ${res.status}`);
+  const { tokens } = (await res.json()) as { tokens: CestoToken[] };
+  return tokens.filter((t) => t.stockTicker && t.issuer && ISSUERS[t.issuer] && t.category === "EQUITY");
 }
-
-// ---------- Universe sync (daily) ----------
 
 export const syncUniverse = internalAction({
   args: {},
   handler: async (ctx) => {
     const j = jupiter();
-    const xs = await fetchXStocks();
+    const cesto = await fetchCestoStocks();
 
-    // Jupiter stats for every xStocks mint (100 per search call).
+    // Jupiter price, liquidity and holders for every mint (100 per search call).
     const info = new Map<string, JupToken>();
-    for (const group of chunk(xs.map((x) => x.mint), 100)) {
+    for (const group of chunk(cesto.map((t) => t.mint), 100)) {
       const rows = await jupGet<JupToken[]>(`/tokens/v2/search?query=${group.join(",")}`);
       for (const r of rows) info.set(r.id, r);
       await sleep(j.gap);
     }
-    const xTokens = xs
-      .map((x) => ({ x, t: info.get(x.mint) }))
-      .filter(({ t }) => t && (t.liquidity ?? 0) >= MIN_LIQUIDITY_XSTOCKS);
 
-    // Backpack Securities tokens: search the issuer name plus each liquid underlying.
-    const backpack = new Map<string, JupToken>();
-    const queries = ["Backpack Securities", ...xTokens
-      .sort((a, b) => (b.t!.liquidity ?? 0) - (a.t!.liquidity ?? 0))
-      .slice(0, 60)
-      .map(({ x }) => x.underlying)];
-    for (const q of queries) {
-      const rows = await jupGet<JupToken[]>(`/tokens/v2/search?query=${encodeURIComponent(q)}`);
-      for (const r of rows) {
-        if (r.tags?.includes("backpack") && r.isVerified && (r.liquidity ?? 0) >= MIN_LIQUIDITY_BACKPACK) {
-          backpack.set(r.id, r);
-        }
-      }
-      await sleep(j.gap);
-    }
-
-    // Keep only underlyings Yahoo can price (drops pre-IPO names).
+    // One name per company, as the Cesto app shows it (the shortest clean variant).
     const names = new Map<string, string>();
-    for (const { x } of xTokens) names.set(x.underlying, x.name);
-    for (const b of backpack.values()) {
-      const sym = yahooSymbol(b.symbol);
-      if (!names.has(sym)) names.set(sym, b.name.replace(/\s*-\s*Backpack Securities$/i, ""));
+    for (const t of cesto) {
+      const sym = yahooSymbol(t.stockTicker!);
+      const name = cestoName(t.name);
+      if (!names.has(sym) || name.length < names.get(sym)!.length) names.set(sym, name);
     }
+
+    // Keep only companies Yahoo can price (drops pre-IPO names).
     const priced = new Map<string, { name: string; exchange?: string; isEtf: boolean }>();
     for (const group of chunk([...names.keys()], 50)) {
       try {
@@ -145,7 +105,7 @@ export const syncUniverse = internalAction({
         for (const q of quotes) {
           if (typeof q.regularMarketPrice === "number" && (q.quoteType === "EQUITY" || q.quoteType === "ETF")) {
             priced.set(q.symbol, {
-              name: cleanName(q.longName ?? q.shortName ?? names.get(q.symbol)!),
+              name: names.get(q.symbol) ?? cleanName(q.longName ?? q.shortName ?? q.symbol),
               exchange: q.fullExchangeName,
               isEtf: q.quoteType === "ETF",
             });
@@ -158,30 +118,21 @@ export const syncUniverse = internalAction({
     }
 
     const tokens = [
-      ...xTokens.map(({ x, t }) => ({
-        mint: x.mint,
-        symbol: x.symbol,
-        issuer: "xStocks" as const,
-        underlying: x.underlying,
-        name: x.name,
-        icon: t!.icon,
-        price: t!.usdPrice,
-        change24h: t!.stats24h?.priceChange,
-        liquidity: t!.liquidity,
-        holders: t!.holderCount,
-      })),
-      ...[...backpack.values()].map((b) => ({
-        mint: b.id,
-        symbol: b.symbol,
-        issuer: "Backpack" as const,
-        underlying: yahooSymbol(b.symbol),
-        name: b.name.replace(/\s*-\s*Backpack Securities$/i, ""),
-        icon: b.icon,
-        price: b.usdPrice,
-        change24h: b.stats24h?.priceChange,
-        liquidity: b.liquidity,
-        holders: b.holderCount,
-      })),
+      ...cesto.map((t) => {
+        const jup = info.get(t.mint);
+        return {
+          mint: t.mint,
+          symbol: t.symbol,
+          issuer: ISSUERS[t.issuer!],
+          underlying: yahooSymbol(t.stockTicker!),
+          name: cestoName(t.name),
+          icon: t.logoUrl ?? jup?.icon,
+          price: jup?.usdPrice,
+          change24h: jup?.stats24h?.priceChange,
+          liquidity: jup?.liquidity,
+          holders: jup?.holderCount,
+        };
+      }),
     ].filter((t) => priced.has(t.underlying));
 
     const assets = [...priced.entries()]

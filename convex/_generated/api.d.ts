@@ -28,6 +28,8 @@ import type * as lib_sec from "../lib/sec.js";
 import type * as lib_splits from "../lib/splits.js";
 import type * as lib_text from "../lib/text.js";
 import type * as lib_yahoo from "../lib/yahoo.js";
+import type * as macro from "../macro.js";
+import type * as macroData from "../macroData.js";
 import type * as market from "../market.js";
 import type * as news from "../news.js";
 import type * as newsData from "../newsData.js";
@@ -59,6 +61,8 @@ declare const fullApi: ApiFromModules<{
   "lib/splits": typeof lib_splits;
   "lib/text": typeof lib_text;
   "lib/yahoo": typeof lib_yahoo;
+  macro: typeof macro;
+  macroData: typeof macroData;
   market: typeof market;
   news: typeof news;
   newsData: typeof newsData;

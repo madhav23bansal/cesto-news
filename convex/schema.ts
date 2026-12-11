@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const issuer = v.union(v.literal("xStocks"), v.literal("Backpack"));
+export const issuer = v.union(v.literal("xStocks"), v.literal("Backpack"), v.literal("Ondo"));
 export const tone = v.union(v.literal("up"), v.literal("down"), v.literal("neutral"));
 export const sentiment = v.union(v.literal("bullish"), v.literal("bearish"), v.literal("mixed"), v.literal("neutral"));
 export const alertSeverity = v.union(v.literal("medium"), v.literal("high"), v.literal("urgent"));
@@ -142,6 +142,9 @@ export default defineSchema({
     feedVisible: v.optional(v.boolean()),
     urgentAt: v.optional(v.number()),
     discarded: v.optional(v.boolean()),
+    // Market-wide news (Fed, policy, war, oil, crypto) not about one company. `symbol` is then the market it moves (SPY, TLT, USO…).
+    scope: v.optional(v.literal("macro")),
+    category: v.optional(v.string()),
   })
     .index("by_newsId", ["newsId"])
     .index("by_publishedAt", ["publishedAt"])
