@@ -19,6 +19,7 @@ import type * as lib_alpacaOvernight from "../lib/alpacaOvernight.js";
 import type * as lib_deadline from "../lib/deadline.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_jev from "../lib/jev.js";
+import type * as lib_links from "../lib/links.js";
 import type * as lib_marketSessions from "../lib/marketSessions.js";
 import type * as lib_newsClassification from "../lib/newsClassification.js";
 import type * as lib_nodeEnv from "../lib/nodeEnv.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   "lib/deadline": typeof lib_deadline;
   "lib/events": typeof lib_events;
   "lib/jev": typeof lib_jev;
+  "lib/links": typeof lib_links;
   "lib/marketSessions": typeof lib_marketSessions;
   "lib/newsClassification": typeof lib_newsClassification;
   "lib/nodeEnv": typeof lib_nodeEnv;

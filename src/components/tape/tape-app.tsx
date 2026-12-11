@@ -5,6 +5,7 @@ import { animate, motion, useMotionValue, type PanInfo } from "motion/react";
 import { DipsPane } from "./dips-pane";
 import { BasketsPane } from "./baskets-pane";
 import { BottomNav, type Tab } from "./bottom-nav";
+import { inSystemZone, lockAxis, turnsPage, wasMultiTouch } from "./gestures";
 import { CalendarPane } from "./calendar-pane";
 import { FeedPane } from "./feed-pane";
 import { useUrgentAlerts } from "./urgent-alerts";
@@ -125,13 +126,17 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
   // Switch panes only on a clearly sideways swipe: at least twice as much sideways as vertical movement,
   // and either a third of the screen or a fast flick that also travelled 48 px. Vertical scrolling with a
   // little wobble no longer opens Markets or the detail screen.
-  const onDragEnd = (_: unknown, info: PanInfo) => {
+  const dragStart = useRef({ at: 0, ignore: false });
+  const onDragStart = (_: unknown, info: PanInfo) => {
+    // Swipes from the screen edges (iOS back swipe) or the home-indicator strip are left to the system.
+    dragStart.current = { at: Date.now(), ignore: inSystemZone(info.point.x - info.offset.x, info.point.y - info.offset.y, true) };
+  };
+  const onDragEnd = (event: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
     const dx = info.offset.x;
-    const sideways = Math.abs(dx) > Math.abs(info.offset.y) * 2;
-    const far = Math.abs(dx) > width * 0.33;
-    const flick = Math.abs(info.velocity.x) > 650 && Math.abs(dx) > 48;
+    const ignore = dragStart.current.ignore || event.type === "pointercancel" || wasMultiTouch();
+    const sideways = lockAxis(dx, info.offset.y) === "x";
     let next = pane;
-    if (sideways && (far || flick)) next = dx < 0 ? pane + 1 : pane - 1;
+    if (!ignore && sideways && turnsPage(dx, info.velocity.x, Date.now() - dragStart.current.at, width, 0.5)) next = dx < 0 ? pane + 1 : pane - 1;
     go(next);
   };
 
@@ -180,6 +185,7 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
           dragConstraints={{ left: -maxPane * width, right: 0 }}
           dragElastic={0.08}
           dragMomentum={false}
+          onDragStart={onDragStart}
           onDragEnd={onDragEnd}
         >
           <section aria-label="Markets" inert={pane !== DIPS} className="h-full shrink-0" style={{ width: width || "33.333%" }}>

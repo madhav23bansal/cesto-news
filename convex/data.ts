@@ -303,3 +303,14 @@ export const saveKeyStats = internalMutation({
     return null;
   },
 });
+
+/** Every active asset's symbol and name, for linking stories to tokens. */
+export const tokenIndex = internalQuery({
+  args: {},
+  returns: v.array(v.object({ symbol: v.string(), name: v.string() })),
+  handler: async (ctx) => {
+    const out: { symbol: string; name: string }[] = [];
+    for await (const a of ctx.db.query("assets")) if (a.active) out.push({ symbol: a.symbol, name: a.name });
+    return out;
+  },
+});

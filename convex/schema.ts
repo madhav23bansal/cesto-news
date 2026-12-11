@@ -22,6 +22,10 @@ export const jevReview = v.object({
 // See lib/splits.ts.
 export const stockSplit = v.object({ at: v.number(), factor: v.number(), closeBefore: v.optional(v.number()) });
 
+// A token a story is about: "main" (the subject), "affected" (a supplier, rival or partner), or "market"
+// (the market a market-wide story moves). `evidence` quotes the article; code checked the quote is in it.
+export const storyLink = v.object({ symbol: v.string(), role: v.union(v.literal("main"), v.literal("affected"), v.literal("market")), evidence: v.string() });
+
 export const coverageLevel = v.union(v.literal("Filing"), v.literal("Report"), v.literal("Unconfirmed"));
 export const publicTimeKind = v.union(v.literal("published"), v.literal("observed"));
 export const coverageSource = v.object({
@@ -143,6 +147,7 @@ export default defineSchema({
     urgentAt: v.optional(v.number()),
     discarded: v.optional(v.boolean()),
     // Market-wide news (Fed, policy, war, oil, crypto) not about one company. `symbol` is then the market it moves (SPY, TLT, USO…).
+    links: v.optional(v.array(storyLink)),
     scope: v.optional(v.literal("macro")),
     category: v.optional(v.string()),
   })

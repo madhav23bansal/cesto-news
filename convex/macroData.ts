@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { coverageSource, newsPriority, sentiment, tone } from "./schema";
+import { coverageSource, newsPriority, sentiment, storyLink, tone } from "./schema";
 import { mergeCoverage } from "./lib/events";
 import { notificationPriority, priorityRank } from "./lib/newsClassification";
 
@@ -49,6 +49,7 @@ const story = v.object({
   link: v.optional(v.string()),
   publishedAt: v.number(),
   sources: v.array(coverageSource),
+  links: v.array(storyLink),
   model: v.string(),
 });
 
@@ -80,9 +81,11 @@ export const apply = internalMutation({
           priority: s.priority,
           sentiment: s.sentiment,
           coverage,
+          links: s.links.length ? s.links : target.links,
           publishedAt: Math.min(target.publishedAt, s.publishedAt),
           alertPriority: alert ? priority : alertPriority,
-          feedVisible: Math.max(target.impact ?? 0, s.impact) >= 3,
+          // Shown only with at least one verified affected token.
+          feedVisible: Math.max(target.impact ?? 0, s.impact) >= 3 && (s.links.length > 0 || (target.links?.length ?? 0) > 0),
           model: s.model,
         });
         if (alert) await ctx.scheduler.runAfter(0, internal.alerts.enqueue, { storyId: target._id });
@@ -108,8 +111,10 @@ export const apply = internalMutation({
         topic: "market",
         alertPriority: alert ? priority : "low",
         coverage,
+        links: s.links,
         referencePrice: proxy?.price,
-        feedVisible: s.impact >= 3,
+        // Shown only with at least one verified affected token (owner rule, 2026-12-11).
+        feedVisible: s.impact >= 3 && s.links.length > 0,
         scope: "macro",
         category: s.category,
         urgentAt: alert && priority === "urgent" ? Date.now() : undefined,
@@ -133,5 +138,22 @@ export const addSources = internalMutation({
       await ctx.db.patch("stories", s._id, { coverage });
     }
     return null;
+  },
+});
+
+/** Hides market-wide stories saved before links existed, or with no verified affected token. */
+export const hideUnlinked = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    let hidden = 0;
+    const since = Date.now() - 7 * 86_400_000;
+    for await (const s of ctx.db.query("stories").withIndex("by_publishedAt", (q) => q.gt("publishedAt", since))) {
+      if (s.scope === "macro" && s.feedVisible !== false && !(s.links?.length)) {
+        await ctx.db.patch("stories", s._id, { feedVisible: false });
+        hidden += 1;
+      }
+    }
+    return hidden;
   },
 });

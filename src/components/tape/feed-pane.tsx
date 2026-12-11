@@ -1,3 +1,4 @@
+import { inSystemZone, lockAxis, turnsPage, wasMultiTouch } from "./gestures";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useConvex, useQueries, useQuery } from "convex/react";
 import { ConvexHttpClient } from "convex/browser";
@@ -252,17 +253,20 @@ export function FeedPane({
   }, [ordered, index, onActive]);
 
   // Vertical drag. The parent handles sideways swipes, so lock to the axis the finger moves along first.
-  const axis = useRef<"x" | "y" | null>(null);
+  const axis = useRef<"x" | "y" | "ignore" | null>(null);
+  const startedAt = useRef(0);
   const canPull = visible && !inLibrary && stories !== undefined && index === 0;
   const resetPull = () => setPull((state) => state === "pulling" || state === "ready" ? "idle" : state);
-  const onPanStart = () => {
-    axis.current = null;
+  const onPanStart = (_: PointerEvent, info: PanInfo) => {
+    startedAt.current = Date.now();
+    // Swipes that start in the home-indicator strip belong to iOS.
+    axis.current = inSystemZone(info.point.x - info.offset.x, info.point.y - info.offset.y, false) ? "ignore" : null;
   };
   const onPan = (_: PointerEvent, info: PanInfo) => {
     if (!axis.current) {
-      if (Math.abs(info.offset.x) < 6 && Math.abs(info.offset.y) < 6) return;
-      // Vertical unless clearly sideways (sideways swipes belong to the pane switcher).
-      axis.current = Math.abs(info.offset.x) > Math.abs(info.offset.y) * 1.5 ? "x" : "y";
+      // Decide once, after 10px: vertical unless clearly sideways (sideways belongs to the pane switcher).
+      axis.current = lockAxis(info.offset.x, info.offset.y);
+      if (!axis.current) return;
     }
     if (axis.current !== "y") return;
     let dy = info.offset.y;
@@ -283,7 +287,8 @@ export function FeedPane({
     axis.current = null;
     const { offset, velocity } = info;
     resetPull();
-    if (event.type === "pointercancel") {
+    // A system interruption (pointercancel) or a second finger snaps back without changing page.
+    if (event.type === "pointercancel" || wasMultiTouch()) {
       goTo(index);
       return;
     }
@@ -292,8 +297,8 @@ export function FeedPane({
       void refresh();
       return;
     }
-    if (offset.y < -H * 0.16 || velocity.y < -420) goTo(index + 1);
-    else if (offset.y > H * 0.16 || velocity.y > 420) goTo(index - 1);
+    // One story per gesture: a drag past 30% of the screen, or a flick.
+    if (turnsPage(offset.y, velocity.y, Date.now() - startedAt.current, H, 0.3)) goTo(offset.y < 0 ? index + 1 : index - 1);
     else goTo(index);
     if (typeof navigator !== "undefined") navigator.vibrate?.(4);
   };

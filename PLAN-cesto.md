@@ -166,3 +166,16 @@ page, per-function limits as Convex's free plan. Tape's crons run every 30 s to 
 - **Q2** Main screen: keep tape's phone feed and add `/desk` for desktop (plan), or make the desktop briefing the home page?
 - **Q3** Universe: our basket holdings only, or also keep every xStocks/Backpack stock (wider news, more AI calls)?
 - **Q4** Decided: diverge freely, no upstream.
+
+## Tokens on stories (2026-12-11, owner rules)
+- Company stories keep the ticker their source gives (Yahoo related tickers, Alpaca symbols, SEC company id). **No AI
+  linking for them.** A plain code check drops a card whose article doesn't name the company or ticker (filings exempt).
+- Market-wide stories: the AI picks affected tokens from our token list (market funds SPY/QQQ/TLT/USO/GLD/IBIT/ITA plus any
+  stock named in the headlines). Each link must quote a headline; code drops links whose quote isn't there
+  (`convex/lib/links.ts`). **A story with no verified link is not shown.** `macroData:hideUnlinked` hides older ones.
+
+## Gestures (2026-12-11, `src/components/tape/gestures.ts`)
+Direction decided after 10px; sideways only when ≥2× more sideways than vertical. A page turns on a long drag (feed 30%
+of the height, side screens 50% of the width) or a flick (≥500 px/s, ≥25px, ≤250ms), one page per gesture. Touches that
+start within 20px of the side edges (iOS back swipe) or in the bottom 34px (home indicator) are ignored; a second finger or
+a system interruption snaps back. Sources: Android ViewPager, Swiper, use-gesture, Embla, Ionic.

@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { env } from "./lib/nodeEnv";
+import { candidates as linkCandidates, verify as verifyLinks, type Link, type TokenRef } from "./lib/links";
 
 type Feed = { id: string; url: string; outlet?: string; googleNews?: boolean };
 const google = (id: string, q: string): Feed => ({
@@ -39,8 +40,18 @@ const FEEDS: Feed[] = [
 ];
 
 const CATEGORIES = ["US markets", "Fed & rates", "Policy & tariffs", "War & geopolitics", "Oil & commodities", "Crypto"] as const;
-const PROXIES = ["SPY", "QQQ", "TLT", "USO", "GLD", "IBIT", "ITA"] as const;
+// Market funds a market-wide story can move, described in plain words for the AI.
+const MARKETS: TokenRef[] = [
+  { symbol: "SPY", name: "US stocks overall (S&P 500)" },
+  { symbol: "QQQ", name: "Tech stocks (Nasdaq 100)" },
+  { symbol: "TLT", name: "Long-term US government bonds (interest rates)" },
+  { symbol: "USO", name: "Oil" },
+  { symbol: "GLD", name: "Gold" },
+  { symbol: "IBIT", name: "Bitcoin" },
+  { symbol: "ITA", name: "US defense stocks" },
+];
 const BATCH = 40;
+let tokenCache: { at: number; list: TokenRef[] } | null = null;
 const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@", textNodeName: "#text" });
 
 type Raw = { newsId: string; headline: string; publisher?: string; link?: string; publishedAt: number; summary?: string };
@@ -86,13 +97,13 @@ Card rules:
 - priority: urgent (exceptional, act today), high (worth seeing today), medium (useful), low (routine).
 - sentiment for stocks overall: bullish, bearish, mixed or neutral.
 - category: one of ${CATEGORIES.join(", ")}.
-- symbol: the market it moves most: SPY (US stocks overall), QQQ (tech/AI), TLT (interest rates, bonds), USO (oil), GLD (gold), IBIT (bitcoin/crypto), ITA (defense).
+- links: tokens from the TOKENS list this event clearly moves or is about, best first. role "market" for a market fund (SPY, QQQ, TLT, USO, GLD, IBIT, ITA), "main" for a company the event is about, "affected" for one it directly changes. evidence: a short exact quote (5 to 20 words) from one of the story's headlines or snippets. Only link a market when the event plausibly moves its price (a wallet bug does not move bitcoin's price; a Fed rate decision moves TLT and SPY). An empty list is fine.
 Answer with JSON only.`;
 
 type Card = {
   title: string; summary: string; bullets: { text: string; tone: "up" | "down" | "neutral" }[];
   impact: number; priority: "low" | "medium" | "high" | "urgent"; sentiment: "bullish" | "bearish" | "mixed" | "neutral";
-  category: string; symbol: string;
+  category: string; links?: unknown;
 };
 type Reply = { items: Array<{ i: number; story?: string; new?: string; skip?: boolean }>; new_stories: Array<Card & { ref: string }>; updated_stories?: Array<Card & { id: string }> };
 
@@ -107,7 +118,7 @@ function checkCard(c: Partial<Card>): Card | null {
     priority: (["low", "medium", "high", "urgent"] as const).includes(c.priority as never) ? c.priority! : impact >= 5 ? "urgent" : impact === 4 ? "high" : impact === 3 ? "medium" : "low",
     sentiment: (["bullish", "bearish", "mixed", "neutral"] as const).includes(c.sentiment as never) ? c.sentiment! : "neutral",
     category: CATEGORIES.includes(c.category as never) ? c.category! : "US markets",
-    symbol: PROXIES.includes(c.symbol as never) ? c.symbol! : "SPY",
+    links: c.links,
   };
 }
 
@@ -153,7 +164,13 @@ export const poll = internalAction({
     if (!fresh.length) return { read: all.length, fresh: 0, created: 0, updated: 0, failedFeeds };
 
     const open = await ctx.runQuery(internal.macroData.recent, {});
+    if (!tokenCache || Date.now() - tokenCache.at > 30 * 60_000) tokenCache = { at: Date.now(), list: await ctx.runQuery(internal.data.tokenIndex, {}) };
+    const allText = fresh.map((r) => `${r.headline} ${r.summary ?? ""}`).join(" \n ");
+    const tokens = [...MARKETS, ...linkCandidates(allText, tokenCache.list, [], 30).filter((t) => !MARKETS.some((m) => m.symbol === t.symbol))];
     const user = [
+      "TOKENS (symbol | what it is):",
+      tokens.map((t) => `${t.symbol} | ${t.name}`).join("\n"),
+      "",
       "OPEN STORIES (id | category | title):",
       open.map((s) => `${s.id} | ${s.category ?? ""} | ${s.title}`).join("\n") || "(none)",
       "",
@@ -161,7 +178,7 @@ export const poll = internalAction({
       fresh.map((r, i) => `${i} | ${r.publisher ?? "?"} | ${new Date(r.publishedAt).toISOString().slice(0, 16)} | ${r.headline} | ${r.summary ?? ""}`).join("\n"),
       "",
       `Reply JSON: {"items":[{"i":0,"story":"<open story id>"} or {"i":1,"new":"a"} or {"i":2,"skip":true}],
-"new_stories":[{"ref":"a","title":"...","summary":"...","bullets":[{"text":"...","tone":"up|down|neutral"}],"impact":1-5,"priority":"low|medium|high|urgent","sentiment":"bullish|bearish|mixed|neutral","category":"...","symbol":"SPY|QQQ|TLT|USO|GLD|IBIT|ITA"}],
+"new_stories":[{"ref":"a","title":"...","summary":"...","bullets":[{"text":"...","tone":"up|down|neutral"}],"impact":1-5,"priority":"low|medium|high|urgent","sentiment":"bullish|bearish|mixed|neutral","category":"...","links":[{"symbol":"USO","role":"market|main|affected","evidence":"exact quote"}]}],
 "updated_stories":[{"id":"<open story id>", ...the full card rewritten with the new evidence...}]}  (updated_stories only when new headlines change an open story)`,
     ].join("\n");
     const { reply, model } = await ask(user);
@@ -182,14 +199,15 @@ export const poll = internalAction({
       publishedAt: r.publishedAt,
       receipts: [{ provider: "macro", receivedAt: Date.now() }],
     }));
-    type Out = Card & { existing?: Id<"stories">; newsId: string; headline: string; publisher?: string; link?: string; publishedAt: number; sources: ReturnType<typeof sources>; model: string };
+    type Out = Omit<Card, "links"> & { links: Link[]; symbol: string; existing?: Id<"stories">; newsId: string; headline: string; publisher?: string; link?: string; publishedAt: number; sources: ReturnType<typeof sources>; model: string };
     const stories: Out[] = [];
     for (const raw of reply.new_stories) {
       const rows = groups.get(`new:${raw.ref}`);
       const card = checkCard(raw);
       if (!rows?.length || !card) continue;
       const first = [...rows].sort((a, b) => a.publishedAt - b.publishedAt)[0];
-      stories.push({ ...card, newsId: id(`story:${first.newsId}`), headline: first.headline, publisher: first.publisher, link: first.link, publishedAt: first.publishedAt, sources: sources(rows), model });
+      const links = verifyLinks(card.links, rows.map((r) => `${r.headline} ${r.summary ?? ""}`).join(" "), tokens);
+      stories.push({ ...card, links, symbol: links[0]?.symbol ?? "MACRO", newsId: id(`story:${first.newsId}`), headline: first.headline, publisher: first.publisher, link: first.link, publishedAt: first.publishedAt, sources: sources(rows), model });
     }
     const rewrites = new Map((reply.updated_stories ?? []).map((u) => [u.id, u]));
     let updated = 0;
@@ -199,8 +217,11 @@ export const poll = internalAction({
       const prior = open.find((s) => s.id === storyId)!;
       const card = checkCard(rewrites.get(storyId) ?? {}) ?? null;
       const first = [...rows].sort((a, b) => a.publishedAt - b.publishedAt)[0];
+      const links = card ? verifyLinks(card.links, rows.map((r) => `${r.headline} ${r.summary ?? ""}`).join(" "), tokens) : [];
       stories.push({
-        ...(card ?? { title: prior.title, summary: "", bullets: [], impact: 1, priority: "low" as const, sentiment: "neutral" as const, category: prior.category ?? "US markets", symbol: prior.symbol }),
+        ...(card ?? { title: prior.title, summary: "", bullets: [], impact: 1, priority: "low" as const, sentiment: "neutral" as const, category: prior.category ?? "US markets" }),
+        links,
+        symbol: prior.symbol,
         existing: storyId as Id<"stories">, newsId: id(`story:${storyId}`), headline: first.headline, publisher: first.publisher, link: first.link, publishedAt: first.publishedAt, sources: sources(rows), model,
       });
       updated += 1;

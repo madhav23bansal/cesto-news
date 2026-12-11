@@ -10,6 +10,7 @@ import type { Doc } from "./_generated/dataModel";
 import { withDeadline } from "./lib/deadline";
 import { articleReceipt, articleUrl, HOUR, legacyCoverage, sameSource } from "./lib/events";
 import { priceAtPublication, reportedEarnings } from "./lib/yahoo";
+import { mentions } from "./lib/links";
 import { earliest, fetchPage, isUsableImage, pageImage, pagePublished, pageText } from "./lib/page";
 
 import { classifyJev, type JevSettings } from "./lib/jev";
@@ -178,6 +179,7 @@ async function createCard(
     return null;
   }
   const existing = duplicate?.event ?? jev?.duplicate;
+  const articleText = `${item.headline} ${body}`;
   const earnings = !existing && /earnings|quarterly results|financial results|item 2\.02/i.test(item.headline + " " + body.slice(0, 1000))
     ? await withDeadline(reportedEarnings(item.symbol, publishedAt), 7000, "earnings lookup").catch(() => null) : null;
   const written: { model: string; card: Card | null } = existing ? { model: existing.model, card: {
@@ -215,6 +217,12 @@ async function createCard(
     writerPriority: result.priority ?? priorityFromImpact(result.impact),
   });
   if (!result.relevant) return null;
+  // The small check (no AI): the source tagged this ticker, so the article must also name the company or ticker.
+  // Filings are always about their company. Catches roundups tagged with a company they barely mention.
+  if (!existing && !filing && !mentions(articleText, { symbol: item.symbol, name: asset.name })) {
+    console.warn(`dropped ${item.newsId}: article does not name ${item.symbol}`);
+    return null;
+  }
   if (!Number.isInteger(result.impact) || result.impact < 1 || result.impact > 5) throw new Error("Invalid impact score");
   const matched = candidates.find((s) => s._id === result.eventId);
   const referencePrice = !matched || publishedAt < matched.publishedAt || (publishedAt === matched.publishedAt && !matched.referencePrice)
