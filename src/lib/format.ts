@@ -80,5 +80,5 @@ export function timeAgo(ms: number, now: number, includeClock = false): string {
 export function fmtStoryMove(move: number | null, status: string) {
   if (status === "market-closed") return "Market closed";
   if (move !== null) return fmtPct(move);
-  return status === "awaiting-quote" ? "Awaiting quote" : "Unavailable";
+  return status === "awaiting-quote" ? "No trade yet" : "Unavailable";
 }

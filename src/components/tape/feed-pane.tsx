@@ -261,7 +261,8 @@ export function FeedPane({
   const onPan = (_: PointerEvent, info: PanInfo) => {
     if (!axis.current) {
       if (Math.abs(info.offset.x) < 6 && Math.abs(info.offset.y) < 6) return;
-      axis.current = Math.abs(info.offset.y) > Math.abs(info.offset.x) ? "y" : "x";
+      // Vertical unless clearly sideways (sideways swipes belong to the pane switcher).
+      axis.current = Math.abs(info.offset.x) > Math.abs(info.offset.y) * 1.5 ? "x" : "y";
     }
     if (axis.current !== "y") return;
     let dy = info.offset.y;
@@ -277,6 +278,9 @@ export function FeedPane({
   };
   const onPanEnd = (event: PointerEvent, info: PanInfo) => {
     if (axis.current !== "y") return;
+    // iOS can deliver the end of one touch twice; clearing the axis makes the second one a no-op,
+    // so one swipe never moves more than one story.
+    axis.current = null;
     const { offset, velocity } = info;
     resetPull();
     if (event.type === "pointercancel") {

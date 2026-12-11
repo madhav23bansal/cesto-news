@@ -8,9 +8,13 @@ import { fmtArrowPct, fmtPct, fmtPrice, toneClass } from "@/lib/format";
 import { Sparkline } from "./charts";
 import { Logo } from "./logo";
 import { Segmented } from "./period-toggle";
+import { holdingKey, useBasketHolders } from "./baskets-data";
 import { PERIODS, type DipGroup, type Period } from "./types";
 
 type Row = DipGroup & { shown: { change: number | null; price: number | null } };
+
+const SCOPES = ["In baskets", "All"] as const;
+const SORTS = ["Falling", "Rising", "A–Z"] as const;
 
 /** The row shows the company's most-dipped token for the chosen period. */
 function summarise(g: DipGroup, period: Period): Row["shown"] {
@@ -21,24 +25,36 @@ function summarise(g: DipGroup, period: Period): Row["shown"] {
   return { change: g.change[period], price: worst?.price ?? g.stockPrice };
 }
 
-export function DipsPane({ onPick, onClose, menu }: { onPick: (symbol: string) => void; onClose: () => void; menu: React.ReactNode }) {
+export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLink = true }: { onPick: (symbol: string) => void; onClose: () => void; menu: React.ReactNode; title?: string; showFeedLink?: boolean }) {
   const groups = useQuery(api.app.dips, {});
   const [period, setPeriod] = useState<Period>("3D");
+  const [scope, setScope] = useState<(typeof SCOPES)[number]>("In baskets");
+  const [sort, setSort] = useState<(typeof SORTS)[number]>("Falling");
   const [open, setOpen] = useState<string | null>(null);
+  const [limit, setLimit] = useState(100);
+  const holders = useBasketHolders();
 
   const rows = useMemo(() => {
     if (!groups) return undefined;
-    const v = (r: Row) => r.shown.change ?? Number.POSITIVE_INFINITY;
-    return groups.map((g) => ({ ...g, shown: summarise(g, period) })).sort((a, b) => v(a) - v(b));
-  }, [groups, period]);
+    if (scope === "In baskets" && !holders) return undefined;
+    const change = (r: Row) => r.shown.change;
+    const list = groups
+      .filter((g) => scope === "All" || holders!.has(holdingKey(g.symbol)))
+      .map((g) => ({ ...g, shown: summarise(g, period) }));
+    if (sort === "A–Z") return list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    const dir = sort === "Falling" ? 1 : -1;
+    // Rows without a price change go last either way.
+    return list.sort((a, b) => (change(a) ?? dir * Infinity) * dir - (change(b) ?? dir * Infinity) * dir);
+  }, [groups, period, scope, sort, holders]);
 
   return (
     <div className="flex h-full flex-col pt-[env(safe-area-inset-top)]">
       <div className="flex items-center justify-between pt-3.5 pr-2 pl-2.5">
         <div className="flex items-center gap-1.5">
           <div className="flex size-11 shrink-0">{menu}</div>
-          <h1 className="font-heading text-[30px] font-semibold tracking-[-0.02em] dark:font-bold">Dips</h1>
+          <h1 className="font-heading text-[30px] font-semibold tracking-[-0.02em] dark:font-bold">{title}</h1>
         </div>
+        {showFeedLink && (
         <motion.button
           type="button"
           onClick={onClose}
@@ -48,11 +64,19 @@ export function DipsPane({ onPick, onClose, menu }: { onPick: (symbol: string) =
           Feed
           <ChevronRight className="size-[18px]" strokeWidth={2} />
         </motion.button>
+        )}
       </div>
-      <p className="px-5 text-[13px] text-muted-foreground">Stocks you can hold on Solana · biggest drop first</p>
+      <p className="px-5 text-[13px] text-muted-foreground">
+        {scope === "In baskets" ? "Stocks held by Cesto's baskets" : "Every stock you can buy on Cesto"}
+        {rows ? `, ${rows.length} in all` : ""}. Tap one for its news.
+      </p>
 
-      <div className="px-5 pt-4">
+      <div className="flex flex-col gap-2 px-5 pt-4">
         <Segmented options={PERIODS} value={period} onChange={setPeriod} label="Period" />
+        <div className="flex gap-2">
+          <Segmented options={SCOPES} value={scope} onChange={setScope} label="Which stocks" compact />
+          <Segmented options={SORTS} value={sort} onChange={setSort} label="Sort" compact className="grow" />
+        </div>
       </div>
 
       <div className="mt-3.5 flex h-7 shrink-0 items-center gap-3 border-b px-5 text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
@@ -75,18 +99,19 @@ export function DipsPane({ onPick, onClose, menu }: { onPick: (symbol: string) =
             </div>
           ))
         ) : (
+          <>
           <ul>
-            {rows.map((r, i) => {
+            {rows.slice(0, limit).map((r, i) => {
               const expanded = open === r.symbol;
               return (
                 <motion.li
                   key={r.symbol}
-                  layout="position"
+                  layout={rows.length <= 80 ? "position" : false}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
                     layout: { type: "spring", stiffness: 420, damping: 38 },
-                    default: { delay: Math.min(i, 12) * 0.025 },
+                    default: { delay: rows.length <= 80 ? Math.min(i, 12) * 0.025 : 0 },
                   }}
                   className="border-b"
                 >
@@ -105,7 +130,10 @@ export function DipsPane({ onPick, onClose, menu }: { onPick: (symbol: string) =
                           <ChevronDown className="size-3.5" strokeWidth={2.4} />
                         </motion.span>
                       </span>
-                      <span className="truncate text-[12.5px] text-muted-foreground">{r.name}</span>
+                      <span className="truncate text-[12.5px] text-muted-foreground">
+                        {r.name}
+                        {holders?.get(holdingKey(r.symbol))?.length ? `, ${holders.get(holdingKey(r.symbol))!.length} basket${holders.get(holdingKey(r.symbol))!.length === 1 ? "" : "s"}` : ""}
+                      </span>
                     </span>
                     <Sparkline values={r.spark} />
                     <span className="flex w-[92px] flex-col items-end gap-0.5">
@@ -167,6 +195,12 @@ export function DipsPane({ onPick, onClose, menu }: { onPick: (symbol: string) =
               );
             })}
           </ul>
+          {rows.length > limit && (
+            <button type="button" onClick={() => setLimit((n) => n + 100)} className="mx-5 my-4 h-11 w-[calc(100%-2.5rem)] rounded-full border text-sm font-semibold">
+              Show {Math.min(100, rows.length - limit)} more of {rows.length - limit}
+            </button>
+          )}
+          </>
         )}
       </div>
     </div>

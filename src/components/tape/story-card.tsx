@@ -44,7 +44,7 @@ export function TopBar({
 }: Pick<Props, "filter" | "collection" | "onClearFilter">) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2.5 px-4 pt-[max(env(safe-area-inset-top),12px)]">
-      <Image src="/icon-192.png?v=2" alt="Tape" width={40} height={40} unoptimized className="shrink-0 rounded-[10px]" />
+      <Image src="/icon-192.png?v=2" alt="Cesto News" width={40} height={40} unoptimized className="shrink-0 rounded-[10px]" />
       <AnimatePresence mode="popLayout" initial={false}>
         {(filter || collection) && (
           <motion.button
@@ -133,9 +133,14 @@ export function StoryCard({
         >
           <Logo src={q?.logo} symbol={story.symbol} className="size-7 shrink-0" />
           <span className="shrink-0 text-sm font-semibold tracking-wide">{story.symbol}</span>
-          <span className="min-w-0 flex-1 truncate text-sm text-foreground-2">{q?.name}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground-2">{story.scope === "macro" ? story.category ?? q?.name : q?.name}</span>
           {q?.price != null && <span className="tabular shrink-0 text-sm">{fmtPrice(q.price)}</span>}
-          <span className="flex shrink-0 flex-col items-end gap-0.5 border-l pl-2 leading-none">
+          <span
+            className="flex shrink-0 flex-col items-end gap-0.5 border-l pl-2 leading-none"
+            title={story.moveStatus === "awaiting-quote"
+              ? "Nobody has traded this stock since the news came out, so there is no newer price to compare yet. It updates with the next trade, at the latest when the US market opens (9:30 AM New York)."
+              : "How much the stock has moved since the news came out."}
+          >
             <span className={`tabular text-[13px] font-semibold ${story.move === 0 ? "text-foreground" : toneClass(story.move)}`}>
               {fmtStoryMove(story.move, story.moveStatus)}
             </span>

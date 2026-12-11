@@ -254,7 +254,7 @@ function DetailBody({ d, play, onCompanyNews }: { d: Detail; play: boolean; onCo
                     {source.publishedAt !== null && <span>Published <StoryTime now={now} includeClock value={source.publishedAt} /></span>}
                     {source.acceptedAt !== null && <span>SEC accepted <StoryTime now={now} includeClock value={source.acceptedAt} /></span>}
                     {source.receipts.map(({ provider, receivedAt }) => (
-                      <span key={provider}>Tape received via {provider} · <StoryTime now={now} includeClock value={receivedAt} /></span>
+                      <span key={provider}>Received via {provider} · <StoryTime now={now} includeClock value={receivedAt} /></span>
                     ))}
                     {source.publishedAt === null && source.acceptedAt === null && !source.receipts.length && <span>Timing unavailable</span>}
                   </span>

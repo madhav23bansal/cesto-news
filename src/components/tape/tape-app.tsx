@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, type PanInfo } from "motion/react";
 import { DipsPane } from "./dips-pane";
+import { BasketsPane } from "./baskets-pane";
+import { BottomNav, type Tab } from "./bottom-nav";
+import { CalendarPane } from "./calendar-pane";
 import { FeedPane } from "./feed-pane";
 import { useUrgentAlerts } from "./urgent-alerts";
 import { DetailPane } from "./detail-pane";
@@ -11,7 +14,7 @@ import { readBookmarks, toggleBookmark, type StoryCollection } from "./story-lib
 import { readStoryLikes, saveStoryLike } from "./story-feedback";
 import type { Story } from "./types";
 
-// Panes sit side by side: Dips ← Feed → Detail.
+// Panes sit side by side: Markets ← Feed → Detail. Other tabs sit on top of them.
 const DIPS = 0;
 const FEED = 1;
 const DETAIL = 2;
@@ -31,6 +34,7 @@ function useWidth(ref: React.RefObject<HTMLElement | null>) {
 }
 
 export function TapeApp({ initialStory }: { initialStory: string | null }) {
+  const [tab, setTab] = useState<Tab>("news");
   const [pane, setPane] = useState(FEED);
   const [filter, setFilter] = useState<string | null>(null);
   const [collection, setCollection] = useState<StoryCollection | null>(null);
@@ -45,7 +49,36 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
     setFocus({ id });
     setFilter(null);
     setCollection(null);
+    setTab("news");
     setPane(FEED);
+  }, []);
+  // Show one company's news in the feed (from Markets or a basket's holdings).
+  const showSymbol = useCallback((symbol: string) => {
+    setFocus(null);
+    setFilter(symbol);
+    setCollection(null);
+    setTab("news");
+    setPane(FEED);
+  }, []);
+  const changeTab = useCallback((next: Tab) => {
+    if (next === "saved") {
+      setFocus(null);
+      setFilter(null);
+      setCollection("bookmarked");
+      setPane(FEED);
+    } else if (next === "news" && tab === "saved") {
+      setCollection(null);
+    }
+    if (typeof navigator !== "undefined") navigator.vibrate?.(4);
+    setTab(next);
+  }, [tab]);
+  const swiperShown = tab === "news" || tab === "saved";
+  // `?tab=markets` (or baskets, calendar, saved) opens that section directly.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted === "markets" || wanted === "baskets" || wanted === "calendar" || wanted === "saved") changeTab(wanted);
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     const handle = (event: MessageEvent) => {
@@ -89,11 +122,16 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
     [maxPane, active, width, x],
   );
 
+  // Switch panes only on a clearly sideways swipe: at least twice as much sideways as vertical movement,
+  // and either a third of the screen or a fast flick that also travelled 48 px. Vertical scrolling with a
+  // little wobble no longer opens Markets or the detail screen.
   const onDragEnd = (_: unknown, info: PanInfo) => {
-    const threshold = width * 0.2;
+    const dx = info.offset.x;
+    const sideways = Math.abs(dx) > Math.abs(info.offset.y) * 2;
+    const far = Math.abs(dx) > width * 0.33;
+    const flick = Math.abs(info.velocity.x) > 650 && Math.abs(dx) > 48;
     let next = pane;
-    if (info.offset.x < -threshold || info.velocity.x < -450) next = pane + 1;
-    else if (info.offset.x > threshold || info.velocity.x > 450) next = pane - 1;
+    if (sideways && (far || flick)) next = dx < 0 ? pane + 1 : pane - 1;
     go(next);
   };
 
@@ -111,11 +149,32 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
   const onActive = useCallback((s: Story | null) => setActive(s), []);
 
   return (
-    <main className="flex h-dvh w-full justify-center bg-background">
-      <div ref={frame} className="relative h-full w-full max-w-[480px] overflow-hidden bg-background sm:border-x">
+    <main className="fixed inset-0 flex w-full justify-center bg-background">
+      <div className="flex h-full w-full max-w-[480px] flex-col bg-background sm:border-x">
+      <div ref={frame} className="relative min-h-0 w-full grow overflow-hidden">
+        {tab === "markets" && (
+          <div className="absolute inset-0 z-10 bg-background">
+            <DipsPane
+              title="Markets"
+              showFeedLink={false}
+              menu={<MenuDrawer alerts={alerts} onOpenCollection={(value) => {
+                setFocus(null);
+                setFilter(null);
+                setCollection(value);
+                setTab(value === "bookmarked" ? "saved" : "news");
+                setPane(FEED);
+              }} />}
+              onPick={showSymbol}
+              onClose={() => changeTab("news")}
+            />
+          </div>
+        )}
+        {tab === "baskets" && <div className="absolute inset-0 z-10 bg-background"><BasketsPane onPickSymbol={showSymbol} /></div>}
+        {tab === "calendar" && <div className="absolute inset-0 z-10 bg-background"><CalendarPane /></div>}
         <motion.div
           className="flex h-full"
-          style={{ x, width: width ? width * 3 : "300%", opacity: width ? 1 : 0 }}
+          style={{ x, width: width ? width * 3 : "300%", opacity: width ? 1 : 0, visibility: swiperShown ? "visible" : "hidden" }}
+          inert={!swiperShown}
           drag="x"
           dragDirectionLock
           dragConstraints={{ left: -maxPane * width, right: 0 }}
@@ -123,8 +182,11 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
           dragMomentum={false}
           onDragEnd={onDragEnd}
         >
-          <section aria-label="Dips" inert={pane !== DIPS} className="h-full shrink-0" style={{ width: width || "33.333%" }}>
+          <section aria-label="Markets" inert={pane !== DIPS} className="h-full shrink-0" style={{ width: width || "33.333%" }}>
+            {/* Mounted only while on screen: the list is large and live, so keeping it behind the feed slowed the app. */}
+            {pane === DIPS && swiperShown && (
             <DipsPane
+              title="Markets"
               menu={pane === DIPS && <MenuDrawer alerts={alerts} onOpenCollection={(value) => {
                 setFocus(null);
                 setFilter(null);
@@ -139,6 +201,7 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
               }}
               onClose={() => go(FEED)}
             />
+            )}
           </section>
           <section aria-label="Stories" inert={pane !== FEED} className="h-full shrink-0" style={{ width: width || "33.333%" }}>
             <FeedPane
@@ -154,6 +217,7 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
               onClearFilter={() => {
                 setFilter(null);
                 setCollection(null);
+                if (tab === "saved") setTab("news");
               }}
               onActive={onActive}
               onOpenDetail={() => go(DETAIL)}
@@ -174,6 +238,8 @@ export function TapeApp({ initialStory }: { initialStory: string | null }) {
             />
           </section>
         </motion.div>
+      </div>
+      <BottomNav tab={tab} onChange={changeTab} />
       </div>
     </main>
   );
