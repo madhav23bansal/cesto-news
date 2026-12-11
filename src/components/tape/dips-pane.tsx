@@ -10,7 +10,7 @@ import { Logo } from "./logo";
 import { Segmented } from "./period-toggle";
 import { holdingKey, useBasketHolders } from "./baskets-data";
 import { readLocal, writeLocal } from "./local-cache";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { PERIODS, type DipGroup, type Period } from "./types";
 
 type Row = DipGroup & { shown: { change: number | null; price: number | null } };
@@ -39,7 +39,12 @@ export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLin
   const [scope, setScope] = useState<(typeof SCOPES)[number]>("In baskets");
   const [sort, setSort] = useState<(typeof SORTS)[number]>("Falling");
   const [open, setOpen] = useState<string | null>(null);
-  const [limit, setLimit] = useState(100);
+  // Rows render 40 at a time; more load as the list nears the bottom (no "Show more" button).
+  const PAGE = 40;
+  const [limit, setLimit] = useState(PAGE);
+  const scroller = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => setLimit(PAGE), [scope, sort, period]);
   const holders = useBasketHolders();
 
   const rows = useMemo(() => {
@@ -54,6 +59,20 @@ export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLin
     // Rows without a price change go last either way.
     return list.sort((a, b) => (change(a) ?? dir * Infinity) * dir - (change(b) ?? dir * Infinity) * dir);
   }, [groups, period, scope, sort, holders]);
+
+  const total = rows?.length ?? 0;
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || limit >= total) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setLimit((n) => Math.min(total, n + PAGE));
+      },
+      { root: scroller.current, rootMargin: "600px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [limit, total]);
 
   return (
     <div className="flex h-full flex-col pt-[env(safe-area-inset-top)]">
@@ -93,7 +112,7 @@ export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLin
         <span className="w-[92px] text-right">{period} · price</span>
       </div>
 
-      <div className="no-scrollbar min-h-0 grow overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+      <div ref={scroller} className="no-scrollbar min-h-0 grow overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
         {rows === undefined ? (
           Array.from({ length: 9 }, (_, i) => (
             <div key={i} className="flex h-16 items-center gap-3 border-b px-5">
@@ -203,11 +222,7 @@ export function DipsPane({ onPick, onClose, menu, title = "Markets", showFeedLin
               );
             })}
           </ul>
-          {rows.length > limit && (
-            <button type="button" onClick={() => setLimit((n) => n + 100)} className="mx-5 my-4 h-11 w-[calc(100%-2.5rem)] rounded-full border text-sm font-semibold">
-              Show {Math.min(100, rows.length - limit)} more of {rows.length - limit}
-            </button>
-          )}
+          {rows.length > limit && <div ref={sentinel} aria-hidden className="h-12" />}
           </>
         )}
       </div>
